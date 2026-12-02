@@ -62,6 +62,13 @@ class GeneratorTest(unittest.TestCase):
 import json,pathlib,sys
 if '--preflight' in sys.argv:sys.exit(1 if pathlib.Path('browser-unavailable').exists() else 0)
 output=pathlib.Path(sys.argv[-1]);output.mkdir(exist_ok=True)
+if '--interaction' in sys.argv:
+ report=json.loads(pathlib.Path(sys.argv[-2]).read_text())
+ if report['demo_test']['actions'][0]['selector']=='#nav-open':
+  (output/'interaction.json').write_text(json.dumps({'passed':False,'viewports':[{'viewport':{'width':1440},'passed':False,'failures':["Timeout waiting for locator('#nav-open')"]}]}))
+  sys.exit(1)
+ (output/'interaction.json').write_text(json.dumps({'passed':True,'viewports':[{'viewport':{'width':w},'passed':True,'renderedCopy':['Changed state']} for w in [1440,390,320]]}))
+ sys.exit(0)
 pages=[]
 for filename in ['index.html','demo.html']:
  for width in ([1440,390] if pathlib.Path('omit-narrow').exists() else [1440,390,320]):
@@ -131,8 +138,8 @@ if phase=='generation':
 elif phase=='review':
  if qa=='review-fail':sys.exit(8)
  if qa=='review-timeout':time.sleep(20)
- number=int(result.stem.split('-')[-1])
- needed={'once':1,'twice':2,'patch':1,'omitted':1,'floor-repair':1,'callback-once':1}.get(qa,3 if qa in ['callback-never','never','scope','identity','repair-fail','repair-timeout'] else 0)
+ number=int(result.stem.split('-')[1])
+ needed={'once':1,'twice':2,'patch':1,'omitted':1,'floor-repair':1,'callback-once':1,'quote-then-repair':1}.get(qa,3 if qa in ['callback-never','never','scope','identity','repair-fail','repair-timeout'] else 0)
  finding={'id':'F1','target':'h1','acceptance':'Understand the request','patch':{'old':'Original landing' if qa=='patch' else '','new':'Repaired landing' if qa=='patch' else ''},'category':'satire','file':'site/entries/fixture-for-dogs/index.html','quote':'Weak reference','problem':'Unclear connection','fix':'Make the mapping explicit'}
  report={'slug':'fixture-for-dogs','verdict':'repair' if number<needed else 'pass','quality_floor':{'reference_id':'again-2026-11-11-approved','assessments':{key:{'meets':True,'evidence':'Specific requests, purposeful visuals and usable controls meet the reference standard.'} for key in ['comprehension','satire','composition','continuity']}},'premise':'Dogs submit requests.','strengths':['Specific subject'],'checks':checks,'visual_audit':[{'page':p,'viewport':v,'dominant_content':'Requests','product_visual':'Request list','caption_legibility':'Readable','comprehension_pass':True,'audience_cues':'Dog portrait framing and green route cues','audience_fit_pass':True} for p in ['index.html','demo.html'] for v in ['desktop','mobile']],'copy_audit':audit(json.loads((workspace/'site/entries/fixture-for-dogs/concept.json').read_text())),'humor_audit':humor(json.loads((workspace/'site/entries/fixture-for-dogs/concept.json').read_text())),'resolved_findings':['F1'] if number>0 and number>=needed and qa!='omitted' else [],
          'callback_audit':callbacks(),'findings':[finding] if number<needed else [],'demo_test':{'actions':[{'action':'click','selector':'#submit','value':'-'}],'assertions':[{'check':'visible','selector':'#result','expected':'-'}]}}
@@ -143,6 +150,10 @@ elif phase=='review':
   report['findings'][0]['patch']={'old':'Original landing','new':'Repaired landing'}
  if qa=='flat-pass':report['humor_audit']['distinct_observations']['works']=False
  if qa=='below-floor' or (qa=='floor-repair' and number==0):report['quality_floor']['assessments']['composition']['meets']=False
+ if qa=='bad-quote-always' or (qa in ['bad-quote','quote-then-repair'] and result.stem=='review-0'):report['humor_audit']['reader_tests'][0]['quote']='Unverified headline'
+ if qa=='bad-selector':
+  report['callback_audit'][0]['demo_quote']='Changed state'
+  if 'correction' not in result.stem:report['demo_test']['actions'][0]['selector']='#nav-open'
  if qa=='bad-pass':report['findings']=[finding]
  if qa=='no-interaction':report['demo_test']['actions']=[]
  if qa=='empty-input':
@@ -731,6 +742,42 @@ print('RUN_COMPLETE: claude-for-dogs')
         (self.root / "state/history.json").write_text('[{"company":"Fixture","subject":"dogs"}]')
         with self.assertRaises(StageFailure):
             roll(self.root)
+
+    def check_evidence_retry(self, mode, diagnostic):
+        result = self.invoke(qa=mode)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.phases(), ["generation", "review", "review"])
+        calls = [json.loads(line) for line in (self.root / "calls.jsonl").read_text().splitlines()]
+        self.assertIn(diagnostic, calls[-1]["prompt"])
+        self.assertIn("read-only", calls[-1]["args"])
+        run = next((self.root / ".tmp-codex").iterdir())
+        summary = json.loads((run / "qa-summary.json").read_text())
+        self.assertEqual(summary["repair_attempts"], 0)
+        self.assertEqual(summary["reviews"], [str(run / "review-0-correction.json")])
+        self.assertTrue((run / "review-0.json").is_file())
+        return run
+
+    def test_reviewer_can_correct_an_unverified_hero_quote(self):
+        self.check_evidence_retry("bad-quote", "hero: 'Unverified headline'")
+
+    def test_reviewer_can_correct_a_desktop_interaction(self):
+        run = self.check_evidence_retry("bad-selector", "1440px: Timeout waiting for locator('#nav-open')")
+        for directory, passed in [("checks-0", False), ("checks-0/correction", True)]:
+            interaction = json.loads((run / directory / "interaction.json").read_text())
+            self.assertEqual(interaction["passed"], passed)
+
+    def test_corrected_review_still_routes_findings_to_repair(self):
+        result = self.invoke(qa="quote-then-repair")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.phases(), ["generation", "review", "review", "repair", "review"])
+        self.assertIn("passed after 1 repair", result.stdout)
+
+    def test_second_unverified_quote_withholds_publication(self):
+        result = self.invoke(qa="bad-quote-always")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.phases(), ["generation", "review", "review"])
+        self.assertNotIn("RUN_COMPLETE:", result.stdout)
+        self.assertFalse((self.root / "site/entries/fixture-for-dogs").exists())
 
     def test_empty_input_values_reach_the_host_interaction_check(self):
         result = self.invoke(qa="empty-input")

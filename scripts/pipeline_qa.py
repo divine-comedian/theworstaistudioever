@@ -19,6 +19,10 @@ import threading
 import time
 
 
+class ReviewEvidenceError(ValueError):
+    """The reviewer cited evidence the host could not verify."""
+
+
 class StageFailure(RuntimeError):
     def __init__(self, message, code=1):
         super().__init__(message)
@@ -416,7 +420,7 @@ def validate_copy_audit(report, concept):
         target = test["target"]
         copy = concept.get("hero", {}) if target == "hero" else concept["features"][int(target.rsplit(".", 1)[1])]
         if not any(test["quote"] in value for value in copy.values() if isinstance(value, str)):
-            raise ValueError("Humor audit quote is absent from the reader-visible copy")
+            raise ReviewEvidenceError(f"Humor audit quote is absent from the reader-visible copy at {target}: {test['quote']!r}")
     works = all(test["works"] for test in tests) and all(
         audit[key]["works"] for key in ("source_relevance", "distinct_observations"))
     if report["checks"]["satire"] and not works:
@@ -454,7 +458,16 @@ def validate_callback_audit(report, pages, interaction=None):
                             and all(view.get("passed") and any(quote in normalize(state)
                                     for state in view.get("renderedCopy", [])) for view in viewports))
                 if not observed:
-                    raise ValueError(f"Callback quote is absent from {filename} page copy and verified browser states")
+                    message = (f"Callback quote is absent from {filename} page copy and verified browser states "
+                               f"for {item['target']}: {quote!r}")
+                    for view in viewports:
+                        if view.get("passed"):
+                            continue
+                        failures = [*view.get("failures", []), *view.get("errors", [])]
+                        failures.extend(f"Assertion failed for {check['selector']}" for check in view.get("assertions", [])
+                                        if not check["passed"])
+                        message += f"\n{view['viewport']['width']}px: " + " ".join(failures)[:1200]
+                    raise ReviewEvidenceError(message)
     if report["checks"]["satire"] and not all(
             item["landing_develops_hook"] and item["demo_develops_hook"] for item in tests):
         raise ValueError("Satire pass contradicts the cross-page callback audit")
@@ -645,6 +658,19 @@ def final_review_input(workspace, slug, directory, context):
     return data, images
 
 
+def check_review_evidence(workspace, slug, base, report_path, report, directory, pages, timeout, deadline):
+    concept = json.loads((entry_path(workspace, slug) / "concept.json").read_text())
+    validate_copy_audit(report, concept)
+    directory.mkdir(exist_ok=True)
+    log = directory / "interaction.log"
+    path = directory / "interaction.json"
+    code = execute(["node", "scripts/check-entry-browser.cjs", "--interaction", base, slug,
+                    str(report_path), str(directory)], workspace, log, budget(deadline, timeout))
+    interaction = json.loads(path.read_text()) if path.exists() else None
+    validate_callback_audit(report, pages, interaction)
+    return {"name": "interaction", "passed": code == 0, "log": str(log), "report": str(path)}
+
+
 def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
     """invoke(prompt, label, timeout, read_only=False, schema=None) -> final file."""
     qa = config["qa"]
@@ -662,6 +688,7 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
     summary_path = run / "qa-summary.json"
     try:
         previous_ids = set()
+        reviewer_retry_used = False
         for attempt in range(qa["max_repair_attempts"] + 1):
             with preview(workspace) as base:
                 directory = run / f"checks-{attempt}"
@@ -679,24 +706,35 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
                 prompt = (bundle / "qa.md").read_text() + "\n\nHOST REVIEW CONTEXT:\n" + json.dumps(context, indent=2)
                 print(f"codex QA: review {attempt + 1}, repairs used {allowance.used}/{allowance.limit}", flush=True)
                 review_limit = qa.get("verification_timeout_seconds", qa["review_timeout_seconds"]) if attempt else qa["review_timeout_seconds"]
-                report_path = invoke(prompt, f"review-{attempt}", budget(deadline, review_limit),
-                                     read_only=True, schema=schema, images=images)
-                report = read_review(report_path, slug)
-                validate_verdict(report, previous_ids)
-                validate_copy_audit(report, json.loads((entry / "concept.json").read_text()))
-                previous_ids |= {finding["id"] for finding in report["findings"]}
+                label = f"review-{attempt}"
+                evidence_dir = directory
+                while True:
+                    report_path = invoke(prompt, label, budget(deadline, review_limit),
+                                         read_only=True, schema=schema, images=images)
+                    report = read_review(report_path, slug)
+                    validate_verdict(report, previous_ids)
+                    previous_ids.update(finding["id"] for finding in report["findings"])
+                    try:
+                        interaction_check = check_review_evidence(
+                            workspace, slug, base, report_path, report, evidence_dir, context["page_content"],
+                            qa["browser_timeout_seconds"], deadline)
+                    except ReviewEvidenceError as error:
+                        if reviewer_retry_used:
+                            raise
+                        reviewer_retry_used = True
+                        print("codex QA: requesting one read-only correction for unverified evidence", flush=True)
+                        prompt += (f"\n\nCorrect the review at {report_path}. Host validation error: {error}\n"
+                                   "Return a complete review. Preserve outstanding findings. Quote the target "
+                                   "copy exactly and use substantive demo actions that work at all three widths. "
+                                   "Report any genuine page defect as a repair finding.")
+                        label += "-correction"
+                        evidence_dir = directory / "correction"
+                        continue
+                    break
                 summary["reviews"].append(str(report_path))
-                interaction_log = directory / "interaction.log"
-                code = execute(["node", "scripts/check-entry-browser.cjs", "--interaction", base, slug,
-                                str(report_path), str(directory)], workspace, interaction_log,
-                               budget(deadline, qa["browser_timeout_seconds"]))
-                technical["checks"].append({"name": "interaction", "passed": code == 0,
-                                            "log": str(interaction_log), "report": str(directory / "interaction.json")})
+                technical["checks"].append(interaction_check)
                 technical["passed"] = all(check["passed"] for check in technical["checks"])
                 (directory / "technical.json").write_text(json.dumps(technical, indent=2) + "\n")
-                interaction_path = directory / "interaction.json"
-                interaction = json.loads(interaction_path.read_text()) if interaction_path.exists() else None
-                validate_callback_audit(report, context["page_content"], interaction)
             if technical["passed"] and report["verdict"] == "pass":
                 summary["status"] = "passed"
                 print(f"codex QA: passed after {allowance.used} repair attempt(s)", flush=True)
