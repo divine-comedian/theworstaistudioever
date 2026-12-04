@@ -155,9 +155,14 @@ read -r -a CODES <<< "$SHIM_CODES"
 IDX=$((N - 1))
 CODE="${CODES[$IDX]:-${CODES[${#CODES[@]}-1]}}"
 if [[ -n "$OUT" ]]; then
+  if [[ "$CODE" == "000" ]]; then printf 000; exit 28; fi
+  if [[ "$CODE" == "bad-image" ]]; then
+    printf '{"candidates":[{"content":{"parts":[{"inlineData":{"data":"YWJj"}}]}}]}' > "$OUT"
+    printf 200; exit 0
+  fi
   if [[ "$CODE" == "200" ]]; then
     printf '{"candidates":[{"content":{"parts":[{"inlineData":{"data":"%s"}}]}}]}' \
-      "$(printf 'PNGDATA' | base64 -w0)" > "$OUT"
+      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII=" > "$OUT"
   else
     printf '{"error":{"code":%s,"message":"shim"}}' "$CODE" > "$OUT"
   fi
@@ -197,6 +202,24 @@ if ERR="$(run_gen env PATH="$SHIM:$PATH" SHIM_CODES="503 200" \
   fi
 else
   bad "503 then 200 succeeds ($ERR)"
+fi
+
+# A connection timeout prints HTTP 000 and exits nonzero.
+rm -f "$CAP_FILE"
+echo 0 > "$TMP/shim.state"
+if run_gen env PATH="$SHIM:$PATH" SHIM_CODES="000 200" SHIM_STATE="$TMP/shim.state" \
+    GEN_IMAGE_RETRY_BASE_SLEEP=0 GEMINI_API_KEY=dummy >/dev/null 2>&1 && [[ "$(cat "$CAP_FILE")" == 1 ]]; then
+  ok "connection failure retries and produces one charged image"
+else
+  bad "connection failure retries and produces one charged image"
+fi
+echo 0 > "$TMP/shim.state"
+cp "$TMP/out10.png" "$TMP/accepted.png"
+if run_gen env PATH="$SHIM:$PATH" SHIM_CODES=bad-image SHIM_STATE="$TMP/shim.state" \
+    GEMINI_API_KEY=dummy >/dev/null 2>&1 || ! cmp -s "$TMP/accepted.png" "$TMP/out10.png" || [[ "$(cat "$CAP_FILE")" != 1 ]]; then
+  bad "invalid 200 response preserves the old image and budget"
+else
+  ok "invalid 200 response preserves the old image and budget"
 fi
 
 # Test 11: a non-retryable 400 fails on the first attempt, no cap charge

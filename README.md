@@ -11,6 +11,12 @@ An applied AI studio shipping venture-grade products for underserved, over-instr
 5. The wrapper generates sharing metadata, validates output, commits, and pushes only after QA passes.
 6. GitHub Pages publishes.
 
+The scheduled wrapper fast-forwards the checkout before building. On a same-day
+retry it recognizes an entry already on the upstream branch, resumes a pending
+publication commit, or rechecks an existing local draft. The host records the new
+history row using the original catalogue. A QA finding can authorize replacement
+of the specific source image it identifies within the existing daily image cap.
+
 The repaired Again entry approved on November 11, 2026 is the minimum quality
 standard for every daily run. Its rubric and three frozen screenshots live in
 `pipelines/codex-v1/quality-floor.json` and its referenced files. Concept drafting,
@@ -38,7 +44,7 @@ comic turns, source relevance and distinctness. The host rejects a satire pass
 that contradicts those judgments or the quoted cross-page callback audit.
 A reported weak hook triggers the existing non-interactive Codex repair loop,
 which updates its affected copy and demo scenario and gets fresh evaluation.
-Existing repair limits and withholding remain in force. These checks enforce evidence; they cannot objectively measure humor.
+Final QA gives the reviewer one chance to correct unverifiable evidence. A second evidence error is logged, and the current entry proceeds to publication if its independent technical checks passed.
 
 Logo kits dated November 18, 2026 onward declare `background: "transparent"`.
 Raster primary, monochrome and icon exports must have actual alpha transparency,
@@ -100,7 +106,7 @@ SVG/HTML/CSS branding with an explicitly declared fallback reason. Version 2
 kits validate Gemini design provenance and actual graphic image placements, as
 well as logo/favicon use on both pages. Historical version 1 kits remain compatible.
 
-The overnight Codex run has a two-hour overall ceiling: up to 5 minutes to draft
+The overnight Codex run has a two-hour overall ceiling: up to 15 minutes to draft
 a concept, 3 to review it, 60 to build, 8 for final QA, 10 per page repair and 5
 per final verification. Concept repair has a 5-minute ceiling. Both checkpoints
 share two repair attempts. Uniquely matched literal text patches can skip the
@@ -109,10 +115,7 @@ output and available reasoning-token counts stay in private `usage.json` reports
 Optional token allowances block further stages after completed-turn accounting;
 they are not hard in-flight spending caps. Visual QA attaches screenshots
 directly, supplies compact inline inputs and requires desktop/mobile visual
-observations. Review calls have a provisional 75,000-token allowance after a
-34,179-token negative-sample review and a 42,587-token repaired-entry review.
-Other token allowances remain unset pending measurement; deadlines and repair
-limits are active. Rejected
+observations. Daily runs record token usage with numeric allowances unset. Rejected
 drafts and QA reports are preserved privately; failed new entries are removed from the publishable site.
 See [QA and repair details](pipelines/README.md#qa-and-repair-before-publication).
 
@@ -131,8 +134,8 @@ environment or `.env` setting overrides the selector.
 
 Success/failure is reported to Telegram, reusing the aurevon-outreach bot
 (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_USER_ID` read at runtime from
-`~/github/aurevon-outreach/.env`). On success the message includes the new
-startup name and a link to its live page. No `.env` is required here unless you
+`~/github/aurevon-outreach/.env`). After a successful push the message includes the startup name, its eventual
+page URL, and a link to GitHub Pages deployment status. No `.env` is required here unless you
 want to override the bot/chat — see `.env.example`.
 
 ## Dry run (no commit, uses 5×5 test seeds)

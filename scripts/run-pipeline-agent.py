@@ -61,12 +61,13 @@ def generate(workspace, bundle, config, run, invoke, recover_today=None, finish_
 HOST QA CHECKPOINT OVERRIDE (Codex only; takes precedence over Step 8 abort):
 The host runs separate technical and editorial QA after you finish. If metadata
 or static validation fails but concept.json parses and both HTML pages exist,
-preserve the draft, finish its gallery/history/run-summary checkpoint once, and
+preserve the draft, finish its gallery and run summary once, and
 report the actual validation errors. Do not start your own repair loop. In this
 case print DRAFT_READY: <slug> instead of RUN_COMPLETE. The host will permit up
 to two targeted repair attempts and refuse publication unless all checks pass.
 If the required draft files cannot be completed, report failure without either
-marker. For a validated draft, continue to use RUN_COMPLETE as usual.
+marker. For a validated draft, continue to use RUN_COMPLETE as usual. On a new build,
+the host appends the history row from the completed concept. Leave history to the host.
 """
     if approved:
         entry = workspace / "site/entries" / approved["slug"]
@@ -183,7 +184,11 @@ def run_codex(workspace, recover_today=None, finish_recovery=False, qa_existing=
                 except StageFailure:
                     pass
             raise
-        usage.record(label, trace)
+        try:
+            usage.record(label, trace)
+        except StageFailure:
+            if not code:
+                raise
         if code:
             raise StageFailure(f"codex {label}: exited {code}; private trace: {trace}")
         if not result.is_file() or not result.read_text().strip():
@@ -200,11 +205,13 @@ def run_codex(workspace, recover_today=None, finish_recovery=False, qa_existing=
             approved = None
             if config.get("concept_checkpoint", {}).get("enabled") and not recover_today:
                 approved = concept_checkpoint(workspace, bundle, config, run, invoke, deadline, allowance)
-            slug, summary = generate(workspace, bundle, config, run, invoke, recover_today, finish_recovery, approved)
+            with transaction.preserve_prior_entries():
+                slug, summary = generate(workspace, bundle, config, run, invoke, recover_today, finish_recovery, approved)
             if not recover_today:
                 after = {path.name for path in (workspace / "site/entries").iterdir()}
                 if after - transaction.before != {slug} or not transaction.before <= after:
                     raise StageFailure("Generator must create exactly one new entry and preserve existing entries")
+                transaction.record_new_entry(slug)
         run_qa(workspace, slug, config, run, invoke, deadline, allowance)
         print(summary, end="" if summary.endswith("\n") else "\n")
         print(f"codex: completed with QA in {time.monotonic() - started:.1f}s; private reports: {run}", flush=True)

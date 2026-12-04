@@ -34,7 +34,7 @@ this build invocation. Follow its approved-concept override and start at Step 3.
 When no approved brief is supplied (legacy configuration or explicit recovery),
 follow the host's applicable roll/recovery instructions. Build both pages,
 generate images through scripts/gen-image.sh when available, rebuild the
-gallery, validate, and append to history. Build the required per-entry brand kit,
+gallery and validate. The host appends the history row. Build the required per-entry brand kit,
 Gemini-designed logo family and composed graphic artwork described in Steps 3–6.
 The coding agent briefs and integrates; it must not substitute a hand-coded logo
 or extra photographs/basic diagrams for Gemini's actual graphic-design work.
@@ -58,5 +58,5 @@ two targeted repair attempts with fresh reviews. Do not run that loop yourself o
 reports. The host owns the final publication decision.
 
 Finish with RUN_COMPLETE: <slug> only after metadata generation, validation,
-history append, and the run summary are complete. If required work fails, report
+and the run summary are complete. If required work fails, report
 the failure without claiming completion.

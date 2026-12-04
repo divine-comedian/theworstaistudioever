@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 
-from pipeline_qa import (apply_exact_patches, final_review_input, read_review, review_schema, review_packet,
+from pipeline_qa import (apply_exact_patches, finding_images, final_review_input, read_review, review_schema, review_packet,
                          validate_copy_audit, validate_shape, validate_verdict, validate_visual_audit, StageFailure)
 from pipeline_editorial import CONCEPT_SCHEMA, UsageLedger, recent_digest, roll, validate_angle_selection, validate_hook_plan
 from pipeline_qa import design_guidance_context, quality_floor_context, reader_concept, validate_callback_audit
@@ -123,6 +123,8 @@ if phase in ['concept','concept-repair','concept-review']:
    result.write_text('not JSON' if cq=='malformed' else json.dumps(report))
  sys.exit(0)
 if phase=='generation':
+ if mode=='damaged-prior':
+  (workspace/'site/entries/older-for-dogs/demo.html').unlink();sys.exit(7)
  if mode=='fail':sys.exit(7)
  if mode=='timeout':time.sleep(20)
  entry=workspace/'site/entries/fixture-for-dogs';entry.mkdir(parents=True,exist_ok=True)
@@ -130,6 +132,8 @@ if phase=='generation':
   concept={'date':'2026-11-01','company':'Fixture','subject':'dogs','slug':entry.name,'product_name':'Fixture','demo_screen_concept':'Requests','design_direction':{'style':'plain'}}
   (entry/'concept.json').write_text(json.dumps(concept))
  concept=json.loads((entry/'concept.json').read_text());concept.setdefault('design_direction',{'style':'plain'});concept.setdefault('hero',{'h1':'Fixture hero'});concept.setdefault('features',[{'title':'Request','blurb':'Fixture feature'} for _ in range(3)]);(entry/'concept.json').write_text(json.dumps(concept))
+ if qa=='source-photo':
+  (entry/'scene.webp').write_bytes(b'old frame');concept['images']={'items':[{'file':'scene.webp','role':'demo'}]};(entry/'concept.json').write_text(json.dumps(concept))
  (entry/'index.html').write_text('Original landing');(entry/'demo.html').write_text('Original demo')
  (workspace/'site/index.html').write_text('New gallery')
  history=workspace/'state/history.json';history.parent.mkdir(exist_ok=True)
@@ -139,10 +143,12 @@ elif phase=='review':
  if qa=='review-fail':sys.exit(8)
  if qa=='review-timeout':time.sleep(20)
  number=int(result.stem.split('-')[1])
- needed={'once':1,'twice':2,'patch':1,'omitted':1,'floor-repair':1,'callback-once':1,'quote-then-repair':1}.get(qa,3 if qa in ['callback-never','never','scope','identity','repair-fail','repair-timeout'] else 0)
+ needed={'source-photo':1,'once':1,'twice':2,'patch':1,'omitted':1,'floor-repair':1,'callback-once':1,'quote-then-repair':1,'bad-quote-always':1}.get(qa,3 if qa in ['callback-never','never','scope','identity','repair-fail','repair-timeout'] else 0)
  finding={'id':'F1','target':'h1','acceptance':'Understand the request','patch':{'old':'Original landing' if qa=='patch' else '','new':'Repaired landing' if qa=='patch' else ''},'category':'satire','file':'site/entries/fixture-for-dogs/index.html','quote':'Weak reference','problem':'Unclear connection','fix':'Make the mapping explicit'}
  report={'slug':'fixture-for-dogs','verdict':'repair' if number<needed else 'pass','quality_floor':{'reference_id':'again-2026-11-11-approved','assessments':{key:{'meets':True,'evidence':'Specific requests, purposeful visuals and usable controls meet the reference standard.'} for key in ['comprehension','satire','composition','continuity']}},'premise':'Dogs submit requests.','strengths':['Specific subject'],'checks':checks,'visual_audit':[{'page':p,'viewport':v,'dominant_content':'Requests','product_visual':'Request list','caption_legibility':'Readable','comprehension_pass':True,'audience_cues':'Dog portrait framing and green route cues','audience_fit_pass':True} for p in ['index.html','demo.html'] for v in ['desktop','mobile']],'copy_audit':audit(json.loads((workspace/'site/entries/fixture-for-dogs/concept.json').read_text())),'humor_audit':humor(json.loads((workspace/'site/entries/fixture-for-dogs/concept.json').read_text())),'resolved_findings':['F1'] if number>0 and number>=needed and qa!='omitted' else [],
          'callback_audit':callbacks(),'findings':[finding] if number<needed else [],'demo_test':{'actions':[{'action':'click','selector':'#submit','value':'-'}],'assertions':[{'check':'visible','selector':'#result','expected':'-'}]}}
+ if qa=='source-photo' and number==0:
+  finding.update(file='site/entries/fixture-for-dogs/scene.webp',category='ux',target='full frame',fix='Show the complete arch beside the nettles')
  if qa in ['callback-once','callback-never'] and number<needed:
   report['callback_audit'][1].update(demo_develops_hook=False,demo_quote='')
   report['checks']['satire']=False
@@ -162,6 +168,9 @@ elif phase=='review':
  result.write_text('not JSON' if qa=='malformed' else json.dumps(report))
 else:
  (workspace/'site/entries/fixture-for-dogs/index.html').write_text('Repaired landing')
+ if qa=='source-photo':
+  assert json.loads(prompt.split('HOST REPAIR CONTEXT:')[-1])['replacement_images']==['site/entries/fixture-for-dogs/scene.webp']
+  (workspace/'site/entries/fixture-for-dogs/scene.webp').write_bytes(b'wide frame')
  if qa=='scope':(workspace/'pipeline.md').write_text('Corrupted prompt')
  if qa=='identity':
   concept=workspace/'site/entries/fixture-for-dogs/concept.json';data=json.loads(concept.read_text());data['product_name']='Different';concept.write_text(json.dumps(data))
@@ -206,6 +215,26 @@ print('RUN_COMPLETE: claude-for-dogs')
         self.assertEqual(len(traces), 1)
         self.assertIn("PRIVATE_TRACE_TOKEN", traces[0].read_text())
         self.assertEqual((self.root / ".tmp-codex").stat().st_mode & 0o777, 0o700)
+
+    def test_generation_preserves_prior_history_and_records_new_identity_once(self):
+        row = {"date": "2026-10-31", "company": "Other", "subject": "cats", "slug": "other-for-cats"}
+        history = self.root / "state/history.json"
+        history.parent.mkdir()
+        history.write_text(json.dumps([row]))
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        concept = json.loads((self.root / "site/entries/fixture-for-dogs/concept.json").read_text())
+        self.assertEqual(json.loads(history.read_text()), [row, {key: concept[key] for key in row}])
+
+    def test_failed_build_restores_a_deleted_file_from_an_earlier_entry(self):
+        entry = self.root / "site/entries/older-for-dogs"
+        entry.mkdir(parents=True)
+        original = entry / "demo.html"
+        original.write_text("Original unpublished local edits")
+        result = self.invoke("damaged-prior")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(original.read_text(), "Original unpublished local edits")
+        self.assertIn("restored: older-for-dogs", result.stderr)
 
     def test_failed_cli_cannot_report_success(self):
         result = self.invoke("fail")
@@ -772,12 +801,20 @@ print('RUN_COMPLETE: claude-for-dogs')
         self.assertEqual(self.phases(), ["generation", "review", "review", "repair", "review"])
         self.assertIn("passed after 1 repair", result.stdout)
 
-    def test_second_unverified_quote_withholds_publication(self):
+    def test_second_unverified_quote_ships_current_entry(self):
+        run = self.check_evidence_retry("bad-quote-always", "Unverified headline")
+        summary = json.loads((run / "qa-summary.json").read_text())
+        self.assertEqual(summary["status"], "passed_with_evidence_warning")
+        self.assertEqual(len(summary["evidence_errors"]), 2)
+        entry = self.root / "site/entries/fixture-for-dogs/index.html"
+        self.assertEqual(entry.read_bytes(), (run / "draft-before-qa/index.html").read_bytes())
+
+    def test_repeated_evidence_errors_still_allow_technical_repair(self):
+        (self.root / "static-bad").touch()
         result = self.invoke(qa="bad-quote-always")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.phases(), ["generation", "review", "review"])
-        self.assertNotIn("RUN_COMPLETE:", result.stdout)
-        self.assertFalse((self.root / "site/entries/fixture-for-dogs").exists())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.phases(), ["generation", "review", "review", "repair", "review"])
+        self.assertIn("RUN_COMPLETE:", result.stdout)
 
     def test_empty_input_values_reach_the_host_interaction_check(self):
         result = self.invoke(qa="empty-input")
@@ -905,6 +942,19 @@ print('RUN_COMPLETE: claude-for-dogs')
         result = self.invoke(mode="timeout")
         self.assertEqual(result.returncode, 124, result.stderr)
         self.assertLess(time.monotonic() - started, 2)
+
+    def test_archived_html_finding_authorizes_the_target_photo(self):
+        prefix = "site/entries/craigslist-for-goats/"
+        finding = {"file": prefix + "index.html", "target": 'img[src="./wedding.webp"] — large feature evidence photograph'}
+        self.assertEqual(finding_images([finding], [prefix + "wedding.webp", prefix + "gate.webp"]),
+                         [prefix + "wedding.webp"])
+        self.assertEqual(finding_images([finding], [prefix + "gate.webp"]), [])
+
+    def test_source_photo_finding_can_replace_only_the_named_asset(self):
+        result = self.invoke(qa="source-photo")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.phases(), ["generation", "review", "repair", "review"])
+        self.assertEqual((self.root / "site/entries/fixture-for-dogs/scene.webp").read_bytes(), b"wide frame")
 
     def test_repair_scope_violation_is_restored_and_rejected(self):
         result = self.invoke(qa="scope")

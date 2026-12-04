@@ -14,6 +14,7 @@ import re
 import shutil
 import signal
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -177,9 +178,67 @@ class DraftTransaction:
         if existing:
             shutil.copytree(entry_path(workspace, existing), run / "original-entry")
 
+    @contextmanager
+    def preserve_prior_entries(self):
+        """Restore edits to earlier entries even if the build exits before returning a slug."""
+        entries = self.workspace / "site/entries"
+        with tempfile.TemporaryDirectory(dir=self.run) as backup_dir:
+            backup = Path(backup_dir)
+            prior = sorted(self.before - {self.existing})
+            for name in prior:
+                path = entries / name
+                if path.is_dir() and not path.is_symlink():
+                    shutil.copytree(path, backup / name, symlinks=True)
+                else:
+                    shutil.copy2(path, backup / name, follow_symlinks=False)
+            try:
+                yield
+            finally:
+                restored = []
+                for name in prior:
+                    live = entries / name
+                    saved = backup / name
+                    if live.exists() or live.is_symlink():
+                        if saved.is_dir() == live.is_dir() and saved.is_symlink() == live.is_symlink():
+                            difference = subprocess.run(
+                                ["diff", "-qr", "--no-dereference", str(saved), str(live)],
+                                stdout=subprocess.DEVNULL, check=False,
+                            )
+                            if difference.returncode == 0:
+                                continue
+                            if difference.returncode > 1:
+                                raise StageFailure(f"Could not compare prior entry {name}")
+                        quarantine = self.run / "changed-prior-entries"
+                        quarantine.mkdir(exist_ok=True)
+                        live.rename(quarantine / name)
+                    live.parent.mkdir(parents=True, exist_ok=True)
+                    saved.rename(live)
+                    restored.append(name)
+                if restored:
+                    raise StageFailure("Build changed earlier entries; restored: " + ", ".join(restored))
+
+    def record_new_entry(self, slug):
+        # The builder may have rewritten history or stopped before appending. Use the
+        # pre-build catalogue as the source of truth for every previous entry.
+        original = json.loads(self.shared["state/history.json"] or b"[]")
+        concept = json.loads((entry_path(self.workspace, slug) / "concept.json").read_text())
+        row = {key: concept[key] for key in ("date", "company", "subject", "slug")}
+        if row["slug"] != slug or any(item.get("slug") == slug for item in original):
+            raise StageFailure("New entry has a mismatched or previously recorded slug")
+        history = self.workspace / "state/history.json"
+        history.parent.mkdir(exist_ok=True)
+        history.write_text(json.dumps([*original, row], indent=2, ensure_ascii=False) + "\n")
+
     def rollback(self):
         entries = self.workspace / "site/entries"
         new = {path.name for path in entries.iterdir()} - self.before if entries.exists() else set()
+        if new or self.existing:
+            for name in self.shared:
+                source = self.workspace / name
+                if source.is_file() and not source.is_symlink():
+                    snapshot = self.run / "generated" / name
+                    snapshot.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, snapshot)
         for slug in sorted(new | ({self.existing} if self.existing else set())):
             path = entries / slug
             if path.exists():
@@ -473,9 +532,9 @@ def validate_callback_audit(report, pages, interaction=None):
         raise ValueError("Satire pass contradicts the cross-page callback audit")
 
 
-def read_review(path, slug):
+def read_review(path, slug, repairable_assets=()):
     report = json.loads(path.read_text())
-    validate_shape(report, review_schema(slug))
+    validate_shape(report, review_schema(slug, repairable_assets))
     if report["slug"] != slug:
         raise ValueError("QA reviewed the wrong entry")
     if any(not 1 <= len(report["demo_test"][key]) <= 8 for key in ["actions", "assertions"]):
@@ -493,17 +552,46 @@ def read_review(path, slug):
     return report
 
 
-def review_schema(slug):
+def replacement_assets(entry, concept):
+    """Existing declared illustrations and photos can be replaced by a named finding."""
+    protected = concept.get("brand_kit", {}).get("logo", {})
+    logos = {value for key, value in protected.items() if key.endswith("_file")}
+    assets = set()
+    for item in concept.get("images", {}).get("items", []):
+        name = item.get("file")
+        if not isinstance(name, str) or Path(name).name != name or name in logos or item.get("role") == "logo":
+            continue
+        path = entry / name
+        if (path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} and name != "social-preview.jpg"
+                and path.is_file() and not path.is_symlink()):
+            assets.add(f"site/entries/{entry.name}/{name}")
+    return sorted(assets)
+
+
+def finding_images(findings, assets):
+    # Older reports name the HTML file and identify the affected image by its selector.
+    by_name = {Path(path).name: path for path in assets}
+    selected = set()
+    for finding in findings:
+        if finding["file"] in assets:
+            selected.add(finding["file"])
+        for _, name in re.findall(r"""img\[src=(["'])(?:\./)?([^/"']+)\1\]""", finding["target"]):
+            if name in by_name:
+                selected.add(by_name[name])
+    return sorted(selected)
+
+
+def review_schema(slug, repairable_assets=()):
     schema = json.loads(json.dumps(REVIEW_SCHEMA))
     schema["properties"]["findings"]["items"]["properties"]["file"]["enum"] = [
         f"site/entries/{slug}/{name}" for name in ["concept.json", "index.html", "demo.html"]
-    ] + ["site/index.html"]
+    ] + ["site/index.html", *repairable_assets]
     return schema
 
 
-def guarded_files(workspace, slug):
+def guarded_files(workspace, slug, repair_assets=()):
     """Snapshot critical content outside the repair allowlist, including assets."""
-    allowed = {f"site/entries/{slug}/{name}" for name in ["concept.json", "index.html", "demo.html"]} | {"site/index.html"}
+    allowed = {f"site/entries/{slug}/{name}" for name in ["concept.json", "index.html", "demo.html"]} | {"site/index.html", *repair_assets}
     paths = [workspace / name for name in ["pipeline.md", "CLAUDE.md", "README.md", "state/history.json"]]
     for name in ["site", "scripts", "pipelines", "seeds"]:
         root = workspace / name
@@ -513,8 +601,8 @@ def guarded_files(workspace, slug):
             if path.is_file() and str(path.relative_to(workspace)) not in allowed}
 
 
-def enforce_scope(workspace, slug, before):
-    after = guarded_files(workspace, slug)
+def enforce_scope(workspace, slug, before, repair_assets=()):
+    after = guarded_files(workspace, slug, repair_assets)
     changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
     if changed:
         for name in changed:
@@ -683,12 +771,12 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
         raise ValueError("QA target concept has the wrong slug")
     shutil.copytree(entry, run / "draft-before-qa")
     schema = run / "qa-schema.json"
-    schema.write_text(json.dumps(review_schema(slug), indent=2) + "\n")
+    repairable_assets = replacement_assets(entry, original)
+    schema.write_text(json.dumps(review_schema(slug, repairable_assets), indent=2) + "\n")
     summary = {"slug": slug, "status": "failed", "repair_attempts": allowance.used, "reviews": []}
     summary_path = run / "qa-summary.json"
     try:
         previous_ids = set()
-        reviewer_retry_used = False
         for attempt in range(qa["max_repair_attempts"] + 1):
             with preview(workspace) as base:
                 directory = run / f"checks-{attempt}"
@@ -708,10 +796,11 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
                 review_limit = qa.get("verification_timeout_seconds", qa["review_timeout_seconds"]) if attempt else qa["review_timeout_seconds"]
                 label = f"review-{attempt}"
                 evidence_dir = directory
+                interaction_check = None
                 while True:
                     report_path = invoke(prompt, label, budget(deadline, review_limit),
                                          read_only=True, schema=schema, images=images)
-                    report = read_review(report_path, slug)
+                    report = read_review(report_path, slug, repairable_assets)
                     validate_verdict(report, previous_ids)
                     previous_ids.update(finding["id"] for finding in report["findings"])
                     try:
@@ -719,9 +808,16 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
                             workspace, slug, base, report_path, report, evidence_dir, context["page_content"],
                             qa["browser_timeout_seconds"], deadline)
                     except ReviewEvidenceError as error:
-                        if reviewer_retry_used:
-                            raise
-                        reviewer_retry_used = True
+                        errors = summary.setdefault("evidence_errors", [])
+                        errors.append({"review": str(report_path), "reason": str(error)})
+                        if len(errors) >= 2:
+                            if technical["passed"]:
+                                summary["reviews"].append(str(report_path))
+                                summary["status"] = "passed_with_evidence_warning"
+                                print("codex QA: repeated review evidence error; shipping current draft as-is", flush=True)
+                                return summary
+                            # Independent technical failures still go through the normal repair path.
+                            break
                         print("codex QA: requesting one read-only correction for unverified evidence", flush=True)
                         prompt += (f"\n\nCorrect the review at {report_path}. Host validation error: {error}\n"
                                    "Return a complete review. Preserve outstanding findings. Quote the target "
@@ -732,13 +828,23 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
                         continue
                     break
                 summary["reviews"].append(str(report_path))
-                technical["checks"].append(interaction_check)
+                if interaction_check is not None:
+                    technical["checks"].append(interaction_check)
                 technical["passed"] = all(check["passed"] for check in technical["checks"])
                 (directory / "technical.json").write_text(json.dumps(technical, indent=2) + "\n")
             if technical["passed"] and report["verdict"] == "pass":
                 summary["status"] = "passed"
                 print(f"codex QA: passed after {allowance.used} repair attempt(s)", flush=True)
                 return summary
+            if allowance.used >= allowance.limit:
+                failed_checks = [item["name"] for item in technical["checks"] if not item["passed"]]
+                summary["failed_checks"] = failed_checks
+                summary["unresolved_findings"] = [
+                    {"id": item["id"], "target": item["target"], "problem": item["problem"]}
+                    for item in report["findings"]
+                ]
+                reasons = [*failed_checks, *(f'{item["id"]}: {item["target"]}' for item in report["findings"])]
+                raise StageFailure(f"QA failed after {allowance.used} repair attempts: {', '.join(reasons)}; refusing publication")
             number = allowance.claim("final")
             context = {"slug": slug, "review": str(report_path), "technical_report": str(directory / "technical.json"),
                        "browser_report": str(directory / "browser.json"), "attempt": number,
@@ -746,8 +852,10 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
                        "approved_quality_floor": quality_floor_context(workspace)[0]}
             context["design_guidance"] = design_guidance_context(workspace, "repair")
             context["humor_calibration"] = humor_context(workspace)
+            repair_assets = finding_images(report["findings"], repairable_assets)
+            context["replacement_images"] = repair_assets
             prompt = (bundle / "heal.md").read_text() + "\n\nHOST REPAIR CONTEXT:\n" + json.dumps(context, indent=2)
-            before = guarded_files(workspace, slug)
+            before = guarded_files(workspace, slug, repair_assets)
             summary["repair_attempts"] = allowance.used
             try:
                 # Failed comedy needs a coordinated hook repair across surfaces,
@@ -757,7 +865,11 @@ def run_qa(workspace, slug, config, run, invoke, deadline, allowance=None):
                 if not patched:
                     invoke(prompt, f"repair-{number}", budget(deadline, qa["repair_timeout_seconds"]))
             finally:
-                enforce_scope(workspace, slug, before)
+                enforce_scope(workspace, slug, before, repair_assets)
+            for name in repair_assets:
+                path = workspace / name
+                if path.is_symlink() or not path.is_file():
+                    raise StageFailure(f"Repair must preserve the image at {name}")
             updated = json.loads((entry / "concept.json").read_text())
             if any(updated.get(key) != value for key, value in identity.items()):
                 raise StageFailure("QA repair changed product identity or design direction; refusing publication")

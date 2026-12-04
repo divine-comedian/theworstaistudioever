@@ -132,7 +132,7 @@ emits public `RUN_COMPLETE` only after the QA gate passes.
 The three frozen skills remain unchanged. Concept review uses
 `codex-v1/concept-qa.md`; final QA uses `codex-v1/qa.md`; page repairs use
 `codex-v1/heal.md`. Repairs
-preserve product identity, visual direction and images, and cannot alter history,
+preserve product identity, visual direction and unaffected images. A reviewer can name an existing non-logo raster in a finding to authorize its replacement within the daily image cap. Repairs cannot alter history,
 other entries, scripts or the pipeline configuration. Sharing metadata is rebuilt
 after each repair. Installed Playwright and matching Chromium are required;
 preflight checks them without installing anything.
@@ -156,10 +156,8 @@ in-flight usage without a completed event cannot be inferred from the CLI.
 `generation`, `review` and `repair`. Limits are positive integers or null. They
 are checked after completed calls and before another invocation, so the current
 turn may exceed them. These are token admission controls, not dollar or hard
-in-flight caps. The provisional `review` allowance is 75,000 tokens: the attached
-image calibration used 34,179 and final QA on the repaired entry used 42,587.
-Other numeric allowances remain unset pending measurement; timeouts and repair
-limits bound execution now. No experimental
+in-flight caps. Daily runs record usage with numeric allowances unset. Timeouts and repair
+limits bound execution. No experimental
 budget feature or additional API billing is required.
 
 Explicit user-requested artwork corrections may declare a version 2 mixed kit
@@ -171,10 +169,17 @@ revision alone retains the original logo requirement.
 This does not change the daily generator's Gemini workflow,
 waive the two composed-graphics requirement, or relabel replacement art as Gemini.
 
+Final QA requests one reviewer correction for unverifiable evidence. On a second
+evidence error, it records both errors in `qa-summary.json` and releases the current
+draft as-is if the independent technical checks passed. A failing technical check
+still follows the normal repair path.
+
 Private `.tmp-codex/<run>/` artifacts include the original draft, each review,
 repair traces, technical reports, screenshots and `qa-summary.json`. On a failed
 new generation, the rejected entry is moved out of `site/entries/` into those
-private artifacts and the previous gallery/history are restored. This prevents
+private artifacts. Before rollback, the host copies the current gallery and
+history into the same run’s `generated/site/index.html` and
+`generated/state/history.json`, then restores the previous versions. This prevents
 a later daily commit from accidentally publishing a rejected draft. Existing
 drafts are backed up and restored on failure.
 Concept-only failures leave no new entry under `site/entries/`. Explicit recovery
@@ -229,6 +234,13 @@ new daily budget also applies to Claude rollback; its archived prompt still
 uses the original four-image allocation.
 
 ## Recover an unpublished entry
+
+For an archived draft, the run directory contains the entry under
+`rejected/<slug>/` and its matching gallery and history under `generated/`.
+When recovering onto the same catalogue revision, restore the entry to
+`site/entries/<slug>/` and copy the two generated files to their corresponding
+workspace paths. If newer entries have shipped, merge the archived slide and
+history record into the current catalogue. Then use `--publish-existing` below.
 
 Back up the entry, gallery, history and run log before recovery. The generator
 can rebuild today's existing slug with its fixed identity and existing images,

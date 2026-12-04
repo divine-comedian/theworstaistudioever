@@ -77,6 +77,12 @@ and demo strings as well. Preserve
 strong jokes and the straight-faced fiction. Do not add published explanations
 of the joke or score humor numerically.
 
+Inspect local artwork at its full natural frame to distinguish a layout crop from
+content missing from the source. When the asset itself needs replacement, use
+its exact image path from the finding file enum. For a CSS crop, name the HTML.
+Describe the reader-visible outcome in the acceptance condition. Verify an
+alternative fix that communicates the same approved hook on the affected pages.
+
 Inspect local brand artwork as needed to resolve visual questions. Version 2
 kits require a Gemini-designed identity and two composed graphic artworks with
 honest provenance and real placements. Photos and primitive diagrams do not

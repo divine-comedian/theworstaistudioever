@@ -51,7 +51,11 @@ MODEL="${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}"
 URL="https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent"
 
 REQUEST_FILE="$(mktemp)"
+IMAGE_TMP=""
+COUNT_TMP=""
 cleanup() {
+  if [[ -n "$COUNT_TMP" ]]; then rm -f -- "$COUNT_TMP"; fi
+  if [[ -n "$IMAGE_TMP" ]]; then rm -f -- "$IMAGE_TMP"; fi
   rm -f "$REQUEST_FILE"
   if [[ -n "${RESPONSE_FILE:-}" ]]; then
     rm -f "$RESPONSE_FILE" "${RESPONSE_FILE}.b64"
@@ -118,11 +122,13 @@ fi
 RETRY_BASE_SLEEP="${GEN_IMAGE_RETRY_BASE_SLEEP:-10}"
 RESPONSE_FILE="$(mktemp)"
 for attempt in 1 2 3; do
-  HTTP_CODE="$(curl -sS -o "$RESPONSE_FILE" -w '%{http_code}' \
+  if ! HTTP_CODE="$(curl -sS --connect-timeout 15 --max-time 180 -o "$RESPONSE_FILE" -w '%{http_code}' \
     -X POST "$URL" \
     -H "x-goog-api-key: ${GEMINI_API_KEY}" \
     -H "Content-Type: application/json" \
-    --data-binary "@$REQUEST_FILE" || echo 000)"
+    --data-binary "@$REQUEST_FILE")"; then
+    HTTP_CODE=000
+  fi
   if [[ "$HTTP_CODE" == "200" ]]; then
     break
   fi
@@ -135,16 +141,21 @@ for attempt in 1 2 3; do
   fail "API call failed with HTTP $HTTP_CODE: $(head -c 500 "$RESPONSE_FILE")"
 done
 
-# The call succeeded, so charge it against the daily cap.
-echo $((COUNT + 1)) > "$CAP_FILE"
-
-# Decode the base64 inlineData image part
-if ! jq -er '[.candidates[0].content.parts[] | select(.inlineData.data) | .inlineData.data][0]' \
-     "$RESPONSE_FILE" > "${RESPONSE_FILE}.b64" 2>/dev/null; then
-  fail "response contains no image data: $(head -c 500 "$RESPONSE_FILE")"
+# Decode beside the destination so an interrupted or invalid response cannot
+# truncate an accepted image. Charge only a response that produced image bytes.
+if ! jq -er '[.candidates[]?.content.parts[]? | .inlineData.data? | select(type == "string" and length > 0)][0] // empty' \
+     "$RESPONSE_FILE" > "${RESPONSE_FILE}.b64"; then
+  fail "response contains no image data"
 fi
-base64 -d "${RESPONSE_FILE}.b64" > "$OUT_PATH"
-rm -f "${RESPONSE_FILE}.b64"
-[[ -s "$OUT_PATH" ]] || fail "decoded image is empty"
+IMAGE_TMP="$(mktemp -- "${OUT_PATH}.XXXXXX")"
+base64 -d "${RESPONSE_FILE}.b64" > "$IMAGE_TMP" || fail "invalid base64 image"
+python3 -c 'from PIL import Image; import sys; Image.open(sys.argv[1]).load()' "$IMAGE_TMP" || fail "response is not a decodable image"
+chmod 644 "$IMAGE_TMP"
+COUNT_TMP="$(mktemp -- "${CAP_FILE}.XXXXXX")"
+echo $((COUNT + 1)) > "$COUNT_TMP"
+mv -fT -- "$COUNT_TMP" "$CAP_FILE"
+COUNT_TMP=""
+mv -fT -- "$IMAGE_TMP" "$OUT_PATH"
+IMAGE_TMP=""
 
 echo "gen-image: wrote $OUT_PATH"
