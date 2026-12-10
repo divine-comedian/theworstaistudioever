@@ -52,7 +52,6 @@
         input, .submit { min-height: 42px; border: 1px solid #827b70; border-radius: 3px; }
         input { width: 0; flex: 1 1 135px; padding: 8px; background: white; color: #201d19; font: 16px Arial; }
         .submit { padding: 8px 13px; background: #231f1c; border-color: #231f1c; color: #fff; cursor: pointer; font: 600 14px Arial; }
-        .restart { border: 0; background: transparent; text-decoration: underline; cursor: pointer; padding: 8px 0; color: #51483e; }
         .submit:disabled { opacity: .65; }
         :focus-visible { outline: 3px solid #115bad; outline-offset: 2px; }
         [hidden] { display: none; }
@@ -64,22 +63,18 @@
         <p id="weekly-copy">Every Monday, get last week’s builds from The Worst AI Studio Ever in one email.</p>
         <form>
           <input name="email" type="email" autocomplete="email" aria-label="Email address" placeholder="Email address" maxlength="254" required>
-          <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" aria-label="Confirmation code" placeholder="8-digit code" disabled hidden>
           <button class="submit">Subscribe</button>
         </form>
-        <button type="button" class="restart" hidden>Use another email or request a new code</button>
         <p role="status" aria-live="polite"></p>
       </section>`;
     if (gallery) host.style.setProperty('--weekly-bottom', '66px');
     document.body.append(host);
 
     const form = root.querySelector('form');
-    const {email, code} = form.elements;
+    const {email} = form.elements;
     const submit = root.querySelector('.submit');
     const close = root.querySelector('.close');
-    const restart = root.querySelector('.restart');
     const copy = root.querySelector('#weekly-copy');
-    const intro = copy.textContent;
     const status = root.querySelector('[role=status]');
     const previousFocus = document.activeElement;
     function dismiss() {
@@ -97,62 +92,36 @@
     root.addEventListener('keydown', event => {
       if (event.key !== 'Escape') event.stopPropagation();
     });
-    restart.onclick = () => {
-      if (submit.disabled) return;
-      restart.hidden = true;
-      email.disabled = email.hidden = false;
-      code.disabled = code.hidden = true;
-      code.value = '';
-      copy.textContent = intro;
-      status.textContent = '';
-      submit.textContent = 'Subscribe';
-      email.focus();
-    };
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
       submit.disabled = true;
-      email.readOnly = code.readOnly = true;
-      const confirming = !code.disabled;
-      status.textContent = confirming ? 'Checking your code…' : 'Sending your code…';
+      email.readOnly = true;
+      status.textContent = 'Subscribing…';
       try {
-        const response = await fetch(origin + (confirming ? '/confirm' : '/subscribe'), {
+        const response = await fetch(origin + '/subscribe', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({email: email.value.trim(), ...(confirming && {code: code.value})}),
+          body: JSON.stringify({email: email.value.trim()}),
           signal: AbortSignal.timeout(15000)
         });
         if (response.status === 429) {
           status.textContent = 'Too many attempts. Try again in a minute.';
-        } else if (confirming && response.status === 422) {
-          status.textContent = 'Check the code and try again, or request a new one.';
-        } else if (!response.ok) {
+        } else if (response.status === 400) {
+          status.textContent = 'Enter a valid email address and try again.';
+        } else if (!response.ok || (await response.json()).received !== true) {
           throw new Error('Signup unavailable');
-        } else if (!confirming) {
-          email.disabled = email.hidden = true;
-          code.disabled = code.hidden = false;
-          code.required = true;
-          submit.textContent = 'Confirm';
-          copy.textContent = 'Enter the code we emailed to ' + email.value.trim() + '.';
-          status.textContent = '';
-          code.focus();
-          restart.hidden = false;
         } else {
-          const {subscribed: active} = await response.json();
-          if (active) {
-            try { localStorage.setItem(subscribed, '1'); } catch {}
-          }
-          restart.hidden = true;
+          try { localStorage.setItem(subscribed, '1'); } catch {}
           form.hidden = true;
-          copy.textContent = '';
-          status.textContent = active ? 'You’re on the list. Look for the next roundup on Monday.'
-            : 'This address is unsubscribed. You can manage your preferences from a previous studio email.';
+          copy.hidden = true;
+          status.textContent = 'Thanks for signing up! The roundup goes out on Mondays.';
           close.focus();
         }
       } catch {
         status.textContent = 'We couldn’t reach the mailing list. Please try again.';
       } finally {
         submit.disabled = false;
-        email.readOnly = code.readOnly = false;
+        email.readOnly = false;
       }
     });
   }
