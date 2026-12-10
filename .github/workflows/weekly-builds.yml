@@ -34,4 +34,4 @@ jobs:
         run: |
           options=()
           if [[ -n "$WEEK_START" ]]; then options+=(--week-start "$WEEK_START"); fi
-          python3 scripts/weekly-builds.py --send --feed "$RUNNER_TEMP/builds.json" "${options[@]}"
+          python3 scripts/weekly-builds.py --send --design directory --feed "$RUNNER_TEMP/builds.json" "${options[@]}"

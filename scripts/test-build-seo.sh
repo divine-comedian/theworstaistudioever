@@ -34,6 +34,26 @@ make_entry "$site" "notion-for-red-pandas" "2026-05-30" "Notion for red pandas" 
 make_entry "$site" "okta-for-barn-owls"    "2026-05-14" "Okta for barn owls"    "Strix"     "Identity governance for nocturnal raptors."
 make_entry "$site" "palantir-for-dogs"     "2026-05-14" "Palantir for dogs"     "Houndsight" "Operational intelligence for the multi-dog household."
 
+# Use arbitrary asset names to exercise the role declarations, including a
+# studio-logo social preview which must not be advertised as a build hero.
+python3 - "$site" <<'PY'
+import json, sys
+from pathlib import Path
+site = Path(sys.argv[1])
+(site / "favicon.png").touch()
+for slug in ["notion-for-red-pandas", "box-for-octopuses"]:
+    entry = site / "entries" / slug
+    path = entry / "concept.json"
+    data = json.loads(path.read_text())
+    data["brand_kit"] = {"logo": {"icon_file": "brand mark.png"}}
+    (entry / "brand mark.png").touch()
+    (entry / "social-preview.jpg").touch()
+    if slug == "notion-for-red-pandas":
+        data["images"] = {"items": [{"role": "hero", "file": "launch.webp"}]}
+        (entry / "launch.webp").touch()
+    path.write_text(json.dumps(data))
+PY
+
 echo "test-build-seo:"
 
 "$BUILD" "$site" >/dev/null 2>&1 || fail "build-seo exited non-zero"
@@ -61,6 +81,16 @@ ver="$(jq -r '.version' "$site/feed.json")"
 [ "$ver" = "https://jsonfeed.org/version/1.1" ] && pass "feed declares JSON Feed 1.1" || fail "feed version: $ver"
 item_count="$(jq '.items | length' "$site/feed.json")"
 [ "$item_count" -eq 4 ] && pass "feed has 4 items" || fail "feed item count: $item_count (want 4)"
+if jq -e '.icon as $icon | [.items[] | select(._studio.slug == "notion-for-red-pandas") |
+      (.image == ._studio.assets.hero_url and (.image | endswith("/social-preview.jpg")) and
+       (._studio.assets.logo_url | endswith("/brand%20mark.png")))] == [true] and
+    ([.items[] | select(._studio.slug == "box-for-octopuses") |
+      (._studio.assets.hero_url == null and .image == ._studio.assets.logo_url)] == [true]) and
+    ([.items[] | select(._studio.slug == "palantir-for-dogs") | .image] == [$icon])' "$site/feed.json" >/dev/null; then
+  pass "feed exposes verified assets with logo and studio fallbacks"
+else
+  fail "incorrect newsletter assets"
+fi
 
 # Ordering: items[0] is the newest date, regardless of insertion order
 first_date="$(jq -r '.items[0].date_published' "$site/feed.json")"

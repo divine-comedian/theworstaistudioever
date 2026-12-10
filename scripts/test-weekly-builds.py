@@ -36,6 +36,24 @@ class WeeklyBuildsTest(unittest.TestCase):
         self.assertEqual(writes, [("/broadcasts", {**payload, "segment_id": "weekly", "from": "sender"}),
                                   ("/broadcasts/abc/send", {})])
 
+    def test_review_layouts_preserve_content_and_use_role_specific_images(self):
+        icon = "https://example.org/studio.png"
+        brand = "https://example.org/brand.png"
+        photo = "https://example.org/hero.jpg"
+        item = {"title": "A & B", "summary": "X < Y", "url": "https://example.org/build",
+                "date_published": "2026-12-28", "image": photo,
+                "_studio": {"app_name": "Demo", "assets": {"hero_url": photo, "logo_url": brand}}}
+        for design in ("edition", "directory", "gallery"):
+            with self.subTest(design=design):
+                body = issue([item], date(2026, 12, 28), design, icon)["html"]
+                for text in [icon, brand if design == "directory" else photo,
+                             "A &amp; B", "X &lt; Y", "{{{RESEND_UNSUBSCRIBE_URL}}}"]:
+                    self.assertIn(text, body)
+                bare = {**item, "_studio": {}, "image": None}
+                body = issue([bare], date(2026, 12, 28), design, icon)["html"]
+                self.assertNotIn('src=""', body)
+                self.assertIn("A &amp; B", body)
+
     def test_resume_existing_draft_on_later_page(self):
         other = {"id": "older", "name": "Different", "segment_id": "weekly"}
         draft = {"id": "draft", "name": "Weekly issue", "segment_id": "weekly", "status": "draft"}

@@ -88,70 +88,7 @@ xml_escape() { local s="$1"; s="${s//&/&amp;}"; s="${s//</&lt;}"; s="${s//>/&gt;
 } > "$SITE_DIR/llms.txt"
 
 # ---- feed.json (JSON Feed 1.1) + latest.json -------------------------------
-# Built with jq straight from the concept files so JSON escaping is never our
-# problem. Both sort newest-first by date; entries only carry a calendar date,
-# so date_published is pinned to midnight UTC (RFC 3339).
-#
-# JSON Feed standard fields: id, url, title (the tagline), summary/content_text
-# (the description), date_published. Studio-specific bits live under the "_studio"
-# extension object per the spec, where app_name is the invented product name.
-jq -s \
-  --arg base "$BASE" \
-  --arg summary "$SUMMARY" \
-  '
-  ( map({
-      slug: .slug,
-      tagline: .tagline,
-      description: (.one_liner // .hero.sub // ""),
-      app_name: (.product_name // ""),
-      date: .date
-    })
-    | sort_by(.date) | reverse
-  ) as $items
-  | {
-      version: "https://jsonfeed.org/version/1.1",
-      title: "theworstaistudioever",
-      home_page_url: ($base + "/"),
-      feed_url: ($base + "/feed.json"),
-      description: $summary,
-      items: ($items | map({
-        id: ($base + "/entries/" + .slug + "/"),
-        url: ($base + "/entries/" + .slug + "/"),
-        title: .tagline,
-        summary: .description,
-        content_text: .description,
-        date_published: (.date + "T00:00:00Z"),
-        _studio: {
-          app_name: .app_name,
-          slug: .slug,
-          demo_url: ($base + "/entries/" + .slug + "/demo.html")
-        }
-      }))
-    }
-  ' "$ENTRIES_DIR"/*/concept.json > "$SITE_DIR/feed.json"
-
-jq -s \
-  --arg base "$BASE" \
-  '
-  ( map({
-      slug: .slug,
-      tagline: .tagline,
-      description: (.one_liner // .hero.sub // ""),
-      app_name: (.product_name // ""),
-      date: .date
-    })
-    | sort_by(.date) | reverse | .[0]
-  ) as $e
-  | {
-      app_name: $e.app_name,
-      tagline: $e.tagline,
-      description: $e.description,
-      url: ($base + "/entries/" + $e.slug + "/"),
-      demo_url: ($base + "/entries/" + $e.slug + "/demo.html"),
-      date_published: ($e.date + "T00:00:00Z"),
-      slug: $e.slug
-    }
-  ' "$ENTRIES_DIR"/*/concept.json > "$SITE_DIR/latest.json"
+python3 "$(dirname "$0")/build-feed.py" "$SITE_DIR" "$BASE" "$SUMMARY"
 
 count="$(printf '%s\n' "$ROWS" | grep -c . || true)"
 echo "build-seo: wrote sitemap.xml, robots.txt, llms.txt, feed.json, latest.json for ${count} entries (domain ${DOMAIN})"

@@ -99,6 +99,10 @@ Manage subscribers in Resend’s **Contacts → Segments** and review deliveries
 
 Preview the most recently completed week from the local feed with `python3 scripts/weekly-builds.py > /tmp/weekly-builds.html`. Pass `--week-start YYYY-MM-DD` to preview an earlier week.
 
+The scheduled job and local preview use **Startups of the week** (`--design directory`), with lightly tinted, rounded startup cards and generated logos. For an alternate local preview, pass `--design edition`, `--design gallery` or `--design classic`.
+
+The daily build publishes the studio mark in the JSON Feed’s `icon` field. Each entry declares `_studio.assets.hero_url` for its hero-derived JPEG and `_studio.assets.logo_url` for its email-compatible brand icon or logo. Unavailable roles are `null`. The standard item `image` points to the first available hero, build logo or studio mark. All image URLs are absolute and reference files checked during feed generation.
+
 ## Daily run — manual
 
 ```bash
