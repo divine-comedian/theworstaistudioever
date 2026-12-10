@@ -1,0 +1,56 @@
+Daily run 2026-12-10
+Company: Discord
+Subject: dogs
+Slug: discord-for-dogs
+Roll: host supplied approved concept; rerolls: host-owned, not rerolled during build.
+Approved fields including editorial_plan and all copy preserved exactly.
+Design: Domestic dog-bed catalogue: substantial rounded sans, broad cornflower upholstery fields, oat fabric surfaces and navy functional chrome.
+Palette: {"name": "Cornflower Upholstery, Oat and Tennis Ball", "primary": "#7199DE", "accent": "#DFEC69", "bg": "#F3EEDD", "fg": "#172B46", "muted": "#526278", "ink": "#172B46", "surface": "#FFFCF4", "line": "#C3C8C9", "pale": "#DFE8F5"}
+Fonts: {"pairing": "Bundled Soft & Rounded Nunito Sans combined with Corporate Trust Source Sans 3 as approved audience reference.", "display": "'Nunito Sans', Arial, sans-serif", "body": "'Source Sans 3', Arial, sans-serif"}
+Anti-sameness: compared all seven host digest entries, no tuple match.
+Identity: A low upholstered dog-bed silhouette with an off-center compressed cushion suggests a comfortable dog who never disconnects. Bespoke Yard lettering is rounded but substantial. The woven check and cushion dent belong to the domestic dog references, not Discord trademarks.
+Logo: {"concept": "Selected Gemini A: correctly spelled rounded Yard wordmark with an indented cornflower and navy dog bed. Stronger audience-specific silhouette than B, which reads as a generic infinity loop. Primary alpha extraction, oat mono recolor and same-symbol icon crop faithfully retain Gemini design.", "primary_file": "logo.webp", "mono_file": "logo-mono.png", "icon_file": "logo-icon.png", "clear_space": "At least half the mark height on every side", "min_size_px": 24, "background": "transparent", "placement": "Landing navigation and footer; demo chrome; icon favicon on both pages"}
+Graphic language: {"medium": "Domestic photographic campaign collage and paired illustrated cutaway information design, unified by cornflower/oat woven bedding and rounded navy typography.", "motif": "Indented cushion edge and broad two-color woven check. Repeated sparingly at section edges and the server banner.", "composition": "1240px max width; 24px desktop gaps; 80px section rhythm; 20px mobile gutters, 16px at 320px. Full compositions, no cropping of embedded text.", "texture": "Woven bedding grain in generated artwork; clean flat functional surfaces."}
+Shipped supporting graphics: campaign.webp (Gemini campaign collage), doorbell.webp (Gemini information-design cutaway). Both displayed in landing with live explanations.
+Allocation: 9 successful Gemini calls: 2 logo candidates, 2 composed graphics, 5 photographic deliverables. 1 logo direction rejected. 8 accepted original deliverables; deterministic mono/icon and 4 portrait crops use no calls. No native fallback.
+Image judgement:
+- logo.webp: role=logo, source=gemini, attempts=1, placement=Landing navigation/footer and demo chrome; Accepted A: clear Yard spelling, broad cushion silhouette, controlled palette. Faithful background extraction; inspected on oat/navy and at 32px.
+- logo-mono.png: role=logo, source=derived-export, attempts=0, placement=Dark landing footer; Same accepted silhouette; genuine alpha.
+- logo-icon.png: role=logo, source=derived-export, attempts=0, placement=Both favicons and server rail; Cushion silhouette reads at 32px; genuine alpha.
+- campaign.webp: role=graphic-design, source=gemini, attempts=1, placement=Landing Stay with the pack feature; Accepted: exact supplied typography, deliberate photographic collage and woven-check hierarchy; sleeper/pack separation clear; mobile text large.
+- doorbell.webp: role=infographic, source=gemini, attempts=1, placement=Landing Share a sound feature; Accepted: exact labels and two-household hierarchy; illustrated cutaway shifts medium toward information design while preserving the palette and bedding motif. Live HTML supplies mechanism.
+- bert.webp: role=hero, source=gemini, attempts=1, placement=Landing opening and Bert demo tile; Accepted: comfortable Labrador and cushion dent immediately read; no text or UI.
+- rex-window.webp: role=demo, source=gemini, attempts=1, placement=Landing and demo stream before vacuum; Accepted: alert Rex, cat basket, cat and vacuum establish the whole domestic scene.
+- rex-basket.webp: role=demo, source=gemini, attempts=1, placement=Landing/demo stream continuation and server banner; Accepted: room, cat and dog match reference; grooming and too-small basket show reversal clearly.
+- portraits.webp: role=demo, source=gemini, attempts=1, placement=Landing voice preview and demo member portraits; Accepted: four distinct, correctly placed dog portraits; thin cross separator excluded from faithful crops.
+- bert-avatar.webp: role=demo, source=derived-export, attempts=0, placement=Participant tiles, voice membership and testimonials; Coherent dog portrait; no generated content added.
+- keith-avatar.webp: role=demo, source=derived-export, attempts=0, placement=Participant tiles, voice membership and testimonials; Coherent dog portrait; no generated content added.
+- dolly-avatar.webp: role=demo, source=derived-export, attempts=0, placement=Participant tiles, voice membership and testimonials; Coherent dog portrait; no generated content added.
+- rex-avatar.webp: role=demo, source=derived-export, attempts=0, placement=Participant tiles, voice membership and testimonials; Coherent dog portrait; no generated content added.
+- doorstep.webp: role=demo, source=gemini, attempts=1, placement=Dolly doorstep mock camera update in demo; Accepted: Dolly matches portrait reference, empty step clearly visible, owner responds physically. No text or UI. Still image represents first ring; subsequent lockout remains live text.
+- Discarded logo-b-raw.png: attempts=1; Rejected: correctly spelled but generic infinity-loop appearance; weaker domestic association.
+All shipped raster assets <=500 KB. Logo family has actual alpha transparency; checked on oat/navy and icon scale.
+Implementation: both self-contained HTML pages share palette/fonts/tokens and local favicon. Demo has server rail, channel sidebar, room members, nap/move/rejoin, text records/local messages, mute/deafen/disconnect, doorbell counter/household updates, optional audio, recorded stream and saved banner, plan-preview disclosure and reset.
+Metadata generation: python3 scripts/build-entry-metadata.py site discord-for-dogs PASSED.
+Static validation: scripts/validate-entry.sh site discord-for-dogs PASSED.
+Gallery rebuilt from all 170 concept files. No historical entries modified. History append is left to the host override.
+Warnings/limits: fictional local prototype; no real microphone/camera access or external APIs in demo. Only first doorbell frame is photographed; later lockout is live text. No software installed, connected apps, delegation, deployment or git.
+Validation-and-record checkpoint complete. Optional browser checks/captures will be appended if available.
+
+Browser evidence: existing Playwright 1.55 and cached Chromium used without installing. Both pages had document scroll width equal to viewport at 1440, 390 and 320px; no failed loaded images. Lazy images outside the viewport were excluded from broken-image assertions. No page runtime errors.
+Executed interactions passed: nap changes membership and speaking status; missed-walk text; rejoin pack; two doorbell plays and owner lockout message; stream continuation; saved server banner persists on recording replay; disconnect/reconnect; mute/deafen; reset; local message; Plus plan preview disclosure. Browser-emulated checks, not physical-device/cross-browser/assistive-technology certification.
+One targeted consistency edit after checks: muted nap headline now agrees with stopped speaking ring; camera picture is explicitly labelled first-ring still while later incident advances in live text. Metadata regenerated and static validation PASSED after edit.
+Optional screenshot capture skipped: shoot-site.sh in offline mode failed ENOTCACHED resolving its npm registry package; no retries, installations or alternate capture path. Existing Playwright 1.63 also required Node 20, so compatible already-installed 1.55 supplied runtime checks only. No page screenshots captured.
+Completed required draft, gallery, metadata, validation and run summary. Host owns history append, final QA, repairs and publishing.
+codex QA: review 1, repairs used 0/2
+codex QA: review 2, repairs used 1/2
+codex QA: passed after 1 repair attempt(s)
+RUN_COMPLETE: discord-for-dogs
+codex: completed with QA in 1546.6s; private reports: /home/chaperzcommand/github/theworstaistudioever/.tmp-codex/2026-12-10-yp4591dk
+codex: measured input+output tokens=3763726; cached/reasoning breakdown in private usage.json
+[2026-12-10T08:25:49Z] new entry: discord-for-dogs
+entry-metadata [discord-for-dogs]: wrote landing + demo metadata
+entry-metadata [discord-for-dogs]: OK
+validate-entry [discord-for-dogs]: OK
+build-seo: wrote sitemap.xml, robots.txt, llms.txt, feed.json, latest.json for 170 entries (domain theworstaistudioever.com)
+[2026-12-10T08:25:50Z] committing: Discord for dogs
