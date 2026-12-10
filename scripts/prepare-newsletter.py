@@ -1,5 +1,6 @@
 """Wire the signup into the Pages artifact after the daily generator has run."""
 import argparse
+import hashlib
 import html
 import re
 from pathlib import Path
@@ -12,11 +13,17 @@ def prepare(site, endpoint):
         url.username or url.password or url.query or url.fragment
     ):
         raise ValueError("NEWSLETTER_ORIGIN must be the HTTPS origin of the signup Worker")
-    tag = f'<script defer src="/newsletter.js" data-origin="{html.escape(endpoint.rstrip("/"), quote=True)}"></script>'
+    script = (site / "newsletter.js").read_bytes()
+    version = hashlib.sha256(script).hexdigest()[:16]
+    asset = site / f"newsletter.{version}.js"
+    asset.write_bytes(script)
+    tag = f'<script defer src="/{asset.name}" data-origin="{html.escape(endpoint.rstrip("/"), quote=True)}"></script>'
+    previous = re.compile(r'<script defer src="/newsletter(?:\.[0-9a-f]{16})?\.js" data-origin="[^"]*"></script>')
     for page in [site / "index.html", *site.glob("entries/*/index.html")]:
         content = page.read_text()
         if tag in content:
             continue
+        content = previous.sub("", content)
         ends = list(re.finditer(r"</body\s*>", content, re.I))
         if not ends:
             raise ValueError(f"Missing closing body in {page}")
