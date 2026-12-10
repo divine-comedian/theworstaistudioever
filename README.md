@@ -74,6 +74,32 @@ python3 scripts/build-entry-metadata.py site paypal-for-flat-earthers
 ./scripts/validate-entry.sh site paypal-for-flat-earthers
 ```
 
+## Weekly builds mailing list
+
+The signup card appears halfway through a build landing page or halfway through the homepage carousel. Closing it dismisses it for the browser tab’s session. Readers enter a code sent to their inbox to join the weekly segment in Resend. Every Monday at 15:17 UTC (9:17 a.m. in Mexico City), GitHub Actions emails the previous Monday–Sunday’s published builds, with links, summaries and a Resend unsubscribe link. Empty weeks are skipped.
+
+### Activate the list
+
+1. Verify a sending domain in Resend, create a segment for **Weekly builds**, and create a full-access API key for Contacts and Broadcasts. Choose a sender on the verified domain, for example `The Worst AI Studio Ever <builds@news.theworstaistudioever.com>`. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
+2. From the repository root, use Wrangler’s device login on the server. Open the URL it prints on your laptop or phone, enter the displayed code and approve the sign-in. Once the terminal confirms success, deploy the Worker, copy its HTTPS origin and enter each requested Resend value at its prompt. [Cloudflare device login](https://developers.cloudflare.com/workers/wrangler/commands/general/#use-wrangler-login-without-a-local-callback-server)
+
+   ```bash
+   cd newsletter
+   unset CLOUDFLARE_API_TOKEN
+   npx wrangler@4 login --device --browser=false
+   npx wrangler@4 deploy
+   npx wrangler@4 secret put RESEND_API_KEY
+   npx wrangler@4 secret put RESEND_SEGMENT_ID
+   npx wrangler@4 secret put RESEND_FROM
+   ```
+
+3. In the GitHub repository’s **Settings → Secrets and variables → Actions**, add `RESEND_API_KEY` as a secret. Add `RESEND_SEGMENT_ID` and `RESEND_FROM` as variables with the same segment and sender as the Worker. Finally set the `NEWSLETTER_ORIGIN` variable to the Worker origin, e.g. `https://worst-ai-studio-weekly.<account>.workers.dev`. This enables the weekly job and the signup card on the next Pages deploy.
+4. After these changes are on `main`, run **Actions → Deploy site to Pages → Run workflow** to publish the signup immediately. Pages adds it to the gallery and every build landing page at deployment time, including future generated entries.
+
+Manage subscribers in Resend’s **Contacts → Segments** and review deliveries in **Broadcasts**. To recover a missed send, run **Weekly builds email** in GitHub Actions and enter the Monday of the missed week. Runs are serialized and reuse the week’s existing broadcast.
+
+Preview the most recently completed week from the local feed with `python3 scripts/weekly-builds.py > /tmp/weekly-builds.html`. Pass `--week-start YYYY-MM-DD` to preview an earlier week.
+
 ## Daily run — manual
 
 ```bash

@@ -1,0 +1,13 @@
+name = "worst-ai-studio-weekly"
+main = "signup.mjs"
+compatibility_date = "2026-06-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+SITE_ORIGIN = "https://theworstaistudioever.com"
+
+[[ratelimits]]
+name = "SIGNUP_LIMIT"
+namespace_id = "64135"
+simple = { limit = 6, period = 60 }

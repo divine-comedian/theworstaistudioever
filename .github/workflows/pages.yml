@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'scripts/prepare-newsletter.py'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -26,6 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Add weekly signup to the gallery and build landing pages
+        if: vars.NEWSLETTER_ORIGIN != ''
+        env:
+          NEWSLETTER_ORIGIN: ${{ vars.NEWSLETTER_ORIGIN }}
+        run: python3 scripts/prepare-newsletter.py site "$NEWSLETTER_ORIGIN"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -1,0 +1,37 @@
+name: Weekly builds email
+
+on:
+  schedule:
+    - cron: '17 15 * * 1'
+  workflow_dispatch:
+    inputs:
+      week_start:
+        description: Monday of a completed week (YYYY-MM-DD, defaults to last week)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-weekly-broadcast
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    if: vars.NEWSLETTER_ORIGIN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the published gallery feed
+        run: curl --fail --silent --show-error --retry 3 "https://$(cat site/CNAME)/feed.json" -o "$RUNNER_TEMP/builds.json"
+      - name: Send last week's builds
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_SEGMENT_ID: ${{ vars.RESEND_SEGMENT_ID }}
+          RESEND_FROM: ${{ vars.RESEND_FROM }}
+          WEEK_START: ${{ inputs.week_start }}
+        run: |
+          options=()
+          if [[ -n "$WEEK_START" ]]; then options+=(--week-start "$WEEK_START"); fi
+          python3 scripts/weekly-builds.py --send --feed "$RUNNER_TEMP/builds.json" "${options[@]}"
