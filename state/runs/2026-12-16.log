@@ -1,0 +1,46 @@
+Daily startup pipeline · 2026-12-16
+Host-approved roll: Instagram for goldfish | instagram-for-goldfish
+Rerolls: performed by host before build; count not supplied. Build started at Step 3; no reroll.
+Style: Vibrant retail packaging editorial: condensed goldfish-food lettering, tangerine bands, mint glass margins and broad photographic posts.
+Palette: {"name": "Tangerine, Aquarium Mint and Label White", "primary": "#EF651F", "accent": "#DCEEE4", "bg": "#FFFFFF", "fg": "#202721", "muted": "#58625B", "ink": "#202721", "line": "#CCD9D0", "surface": "#F4F8F5"}
+Fonts: {"pairing": "Bundled Sports/Fitness condensed pairing adapted to approved Barlow Condensed Bold headings and Arial functional text.", "display": "'Barlow Condensed', 'Arial Narrow', Arial, sans-serif", "body": "Arial, Helvetica, sans-serif"}
+Identity: Glim frames a deliberately flattering view. A bespoke condensed wordmark and displaced crop-corner gill mark connect fish-food packaging to image framing. Orange retail bands and mint glass margins express ordinary pet-shop scenery, rather than an underwater fantasy.
+Logo decision: A selected over B for exact readable wordmark and simpler compact silhouette. Both visually inspected; light/dark and 24px compositing checked.
+Logo exports: logo.webp, logo-mono.png, logo-icon.png
+Placements: Primary in landing navigation and demo chrome; light monochrome in dark footer; symbol favicon on both pages.
+Graphic language: {"medium": "Pet-food-package editorial design with bold condensed typesetting, flat tangerine/mint cut-paper ornament and fish illustration; supporting photos use bright domestic aquarium light.", "motif": "An offset mint crop corner with the orange subject displaced outside its frame.", "composition": "1260px maximum; 24px internal gaps; 88px open section spacing; full-width photographs and rectangular live caption bands. Artwork retains its full composition. Mobile gutters 18px, reduced to 16px at 320px.", "texture": "Subtle printed carton texture inside campaign graphics only; clean white functional surfaces."}
+Composed graphics: campaign.webp (Gemini graphic-design); breakfast-guide.webp (Gemini infographic). Both displayed on landing.
+Image allocation: Reserve first four calls for two identity directions and two composed graphics. Five photos then show the actual source-service actions, with real references for breakfast scene continuity. Nine successful Gemini calls total; eight accepted deliverables plus deterministic logo variants and holiday crop. No portrait filler.
+Asset logo-source.webp: role=logo; source=gemini; generation attempts=1; verdict=Accepted A. Glim spelling, spacing, condensed silhouette and original framing/gill symbol inspected.
+Asset logo.webp: role=logo; source=derived-export; generation attempts=0; verdict=Genuine alpha 0–255; legible at navigation size on white and mint.
+Asset logo-mono.png: role=logo; source=derived-export; generation attempts=0; verdict=White monochrome clearly visible on actual dark footer background.
+Asset logo-icon.png: role=logo; source=derived-export; generation attempts=0; verdict=Alpha checked; recognisable compact orange silhouette at 24px.
+Asset campaign.webp: role=graphic-design; source=gemini; generation attempts=1; verdict=Designed composition accepted: exact headline and jug label; oversized castle versus displaced fish. Main copy readable at 350px.
+Asset breakfast-guide.webp: role=infographic; source=gemini; generation attempts=1; verdict=Designed three-scene illustration accepted; all supplied labels spelled correctly, readable at mobile size, no quantitative disagreement.
+Asset castle.webp: role=hero; source=gemini; generation attempts=1; verdict=Complete castle-filled tank and jug fish both clearly visible; physical consequence understood without copy.
+Asset holiday.webp: role=demo; source=gemini; generation attempts=1; verdict=Same fish and plastic palm in wide domestic tank; filter and kitchen establish hidden context.
+Asset breakfast-before.webp: role=demo; source=gemini; generation attempts=1; verdict=Two natural fish and falling flakes; staging readable.
+Asset breakfast-after.webp: role=demo; source=gemini; generation attempts=1; verdict=Matched characters and camera; larger brother eats last flake while creator waits.
+Asset divider.webp: role=demo; source=gemini; generation attempts=1; verdict=Clear divider separates fish; food only on brother side. Accepted continuity with original scene.
+Asset holiday-crop.webp: role=demo; source=derived-export; generation attempts=0; verdict=Paired actual crop and wide source make location fabrication visible.
+Discarded logo-b-raw.png: attempts=1; Rejected in comparison: glass-box linework less distinctive and harder to parse at icon size.
+Metadata generation: PASS. Static HTML metadata and local 1200x630 social-preview.jpg generated.
+Validation: PASS · scripts/validate-entry.sh site instagram-for-goldfish. Brand-kit, asset size, alpha and metadata checks passed.
+Gallery rebuilt from every concept.json: 175 entries. Existing entries preserved.
+Approved concept comparison: all 14 supplied top-level fields preserved verbatim.
+Workflow implemented: sponsored post composer, product tagging, partnership label, publishing and sponsor comments, product listing, tagged photo, Reel playback and cover frames, likes, saves, comments, profile grid and reset.
+Warnings / near-misses: rejected glass-box logo in favor of stronger compact mark; no service fallback. All shipped rasters below 500 KB. Plan links explicitly identify shared feature preview.
+History unchanged: host owns appending the completed concept row. No git, deployment, notification, connected app or installation performed.
+Optional visual capture: SKIPPED. Existing Playwright command preflight (npx --no-install playwright@1.60.0 --version) failed with EROFS on the read-only npm cache. No software installed, no capture workaround, no screenshots taken. Host owns final rendered and interaction QA.
+codex QA: review 1, repairs used 0/2
+codex QA: review 2, repairs used 1/2
+codex QA: passed after 1 repair attempt(s)
+RUN_COMPLETE: instagram-for-goldfish
+codex: completed with QA in 1334.0s; private reports: /home/chaperzcommand/github/theworstaistudioever/.tmp-codex/2026-12-16-unht462l
+codex: measured input+output tokens=3793207; cached/reasoning breakdown in private usage.json
+[2026-12-16T08:22:16Z] new entry: instagram-for-goldfish
+entry-metadata [instagram-for-goldfish]: wrote landing + demo metadata
+entry-metadata [instagram-for-goldfish]: OK
+validate-entry [instagram-for-goldfish]: OK
+build-seo: wrote sitemap.xml, robots.txt, llms.txt, feed.json, latest.json for 175 entries (domain theworstaistudioever.com)
+[2026-12-16T08:22:17Z] committing: Instagram for goldfish
